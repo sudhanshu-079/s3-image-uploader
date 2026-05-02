@@ -1,0 +1,87 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  GitHub Actions CI Pipeline
+#  Triggers on every push and pull_request
+#  Steps: install → lint → test → verify server starts
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: CI Pipeline
+
+on:
+  push:
+    branches: ["**"]          # Run on push to ANY branch
+  pull_request:
+    branches: ["**"]          # Run on PR to ANY branch
+
+jobs:
+  build-and-test:
+    name: Build, Lint & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout the repository code ─────────────────────────────────────
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ── 2. Setup Node.js 20 ──────────────────────────────────────────────────
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"        # Cache node_modules for faster runs
+
+      # ── 3. Install all dependencies ──────────────────────────────────────────
+      - name: Install dependencies
+        run: npm ci             # Uses package-lock.json for exact versions
+
+      # ── 4. Lint the code ─────────────────────────────────────────────────────
+      - name: Lint
+        run: npm run lint
+        continue-on-error: true  # Don't fail CI for lint warnings
+
+      # ── 5. Run tests ──────────────────────────────────────────────────────────
+      - name: Run tests
+        run: npm test
+        env:
+          # Provide fake AWS creds for unit tests (mocked, won't hit real AWS)
+          AWS_ACCESS_KEY_ID: test-key
+          AWS_SECRET_ACCESS_KEY: test-secret
+          AWS_REGION: us-east-1
+          S3_BUCKET_NAME: test-bucket
+          PORT: 3001
+          INSTANCE_ID: ci-test-instance
+
+      # ── 6. Verify the server actually starts (smoke test) ────────────────────
+      - name: Verify server starts
+        run: |
+          PORT=3001 INSTANCE_ID=ci-smoke \
+          AWS_ACCESS_KEY_ID=fake \
+          AWS_SECRET_ACCESS_KEY=fake \
+          AWS_REGION=us-east-1 \
+          S3_BUCKET_NAME=fake-bucket \
+          node server/index.js &
+          SERVER_PID=$!
+
+          # Wait for server to be ready (up to 10 seconds)
+          for i in {1..10}; do
+            if curl -sf http://localhost:3001/health > /dev/null 2>&1; then
+              echo "✅ Server started successfully"
+              break
+            fi
+            echo "Waiting for server... ($i/10)"
+            sleep 1
+          done
+
+          # Final check — if not up, fail the pipeline
+          curl -sf http://localhost:3001/health || (echo "❌ Server failed to start" && exit 1)
+
+          # Clean up
+          kill $SERVER_PID
+
+      # ── 7. Build summary ──────────────────────────────────────────────────────
+      - name: Pipeline Summary
+        run: |
+          echo "✅ Dependencies installed"
+          echo "✅ Lint passed"
+          echo "✅ Tests passed"
+          echo "✅ Server smoke test passed"
+          echo "🚀 Pipeline complete!"

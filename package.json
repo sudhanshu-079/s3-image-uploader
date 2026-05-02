@@ -1,0 +1,32 @@
+{
+  "name": "s3-image-uploader",
+  "version": "1.0.0",
+  "description": "Node.js image upload API with S3 and NGINX load balancing",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "start:3001": "cross-env PORT=3001 INSTANCE_ID=instance-1 node server/index.js",
+    "start:3002": "cross-env PORT=3002 INSTANCE_ID=instance-2 node server/index.js",
+    "dev": "nodemon server/index.js",
+    "test": "jest --forceExit",
+    "lint": "eslint server/**/*.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.600.0",
+    "@aws-sdk/s3-request-presigner": "^3.600.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.33.4",
+    "uuid": "^10.0.0"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "eslint": "^9.0.0",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
